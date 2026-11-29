@@ -7,6 +7,7 @@ import cn.nukkit.item.Items;
 import cn.nukkit.nbt.NBTIO;
 import cn.nukkit.nbt.tag.CompoundTag;
 import cn.nukkit.utils.BinaryStream;
+import cn.nukkit.utils.SerializedImage;
 
 import java.io.IOException;
 import java.nio.ByteOrder;
@@ -65,8 +66,18 @@ public final class PersistenceBinaryStreamHelper {
     public static Skin getSkin(BinaryStream stream) {
         Skin skin = new Skin();
         skin.setSkinId(stream.getString());
-        skin.setSkinData(stream.getByteArray());
-        skin.setCapeData(stream.getByteArray());
+        byte[] skinData = stream.getByteArray();
+        try {
+            skin.setSkinData(skinData);
+        } catch (IllegalArgumentException ignored) {
+            skin.setSkinData(Skin.FULL_WHITE_SKIN);
+        }
+        byte[] capeData = stream.getByteArray();
+        if (capeData.length == Skin.SINGLE_SKIN_SIZE || capeData.length == 0) {
+            skin.setCapeData(capeData);
+        } else {
+            skin.setCapeData(SerializedImage.EMPTY);
+        }
         skin.setGeometryName(stream.getString());
         skin.setGeometryData(stream.getString());
         return skin;
@@ -74,12 +85,17 @@ public final class PersistenceBinaryStreamHelper {
 
     public static void putSkin(BinaryStream stream, Skin skin) {
         stream.putString(skin.getSkinId());
-        if (skin.isValid()) {
+        if (skin.isValid() && skin.isValidLegacy()) {
             stream.putByteArray(skin.getSkinData().data);
         } else {
             stream.putByteArray(Skin.FULL_WHITE_SKIN);
         }
-        stream.putByteArray(skin.getCapeData().data);
+        SerializedImage cape = skin.getCapeData();
+        if (cape != null && cape.data != null && cape.data.length == Skin.SINGLE_SKIN_SIZE) {
+            stream.putByteArray(cape.data);
+        } else {
+            stream.putByteArray(SerializedImage.EMPTY.data);
+        }
         stream.putString(skin.getGeometryName());
         stream.putString(skin.getGeometryData());
     }
